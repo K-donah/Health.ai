@@ -1,0 +1,159 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Healthcare Chatbot (Sesotho + English)</title>
+<link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/bootstrap@5.3.0/dist/css/bootstrap.min.css">
+<style>
+body {
+    background: linear-gradient(rgba(255,255,255,0.6), rgba(255,255,255,0.6)),
+                url('/static/images/health.jpg') no-repeat center center;
+    background-size: cover;
+    font-family: 'Segoe UI', Tahoma, Geneva, Verdana, sans-serif;
+    display: flex;
+    justify-content: center;
+    align-items: center;
+    min-height: 100vh;
+    margin: 0;
+}
+
+.chat-container {
+    width: 420px;
+    max-width: 95%;
+    background: 
+        linear-gradient(rgba(255,255,255,0.6), rgba(255,255,255,0.6)),
+        url('/static/images/chat-bg.jpg') no-repeat center center;
+    background-size: cover;
+    border-radius: 20px;
+    box-shadow: 0 10px 25px rgba(0,0,0,0.2);
+    display: flex;
+    flex-direction: column;
+    overflow: hidden;
+    transition: all 0.3s ease;
+    background-blend-mode: overlay;
+}
+
+
+.chat-header {
+    background: #007bff;
+    color: white;
+    padding: 15px;
+    border-radius: 15px 15px 0 0;
+    text-align: center;
+    font-weight: bold;
+}
+
+.chat-body {
+    height: 400px;
+    overflow-y: auto;
+    padding: 20px;
+    flex: 1;
+}
+
+.msg { margin-bottom: 15px; word-wrap: break-word; }
+.user-msg { text-align: right; }
+.bot-msg { text-align: left; color: #333; }
+
+.chat-footer {
+    padding: 15px;
+    border-top: 1px solid #eee;
+}
+
+.quick-buttons button { margin: 2px; }
+</style>
+</head>
+<body>
+<div class="chat-box">
+    <div class="chat-header">🩺 Healthcare Chatbot (Sesotho + English)</div>
+    <div class="chat-body" id="chatBody">
+        <div class="msg bot-msg">Hello! How can I assist you today? / Lumela! U ka nthusa'ng hona joang?</div>
+    </div>
+    <div class="chat-footer">
+        <div class="mb-2">
+            <select id="language" class="form-select form-select-sm" style="width:120px; display:inline-block;">
+                <option value="English" selected>English</option>
+                <option value="Sesotho">Sesotho</option>
+            </select>
+        </div>
+        <div class="quick-buttons mb-2">
+            <button class="btn btn-sm btn-outline-primary" onclick="sendQuick('Maternal Health')">Maternal Health</button>
+            <button class="btn btn-sm btn-outline-primary" onclick="sendQuick('Nutrition')">Nutrition</button>
+            <button class="btn btn-sm btn-outline-primary" onclick="sendQuick('HIV Info')">HIV Info</button>
+            <button class="btn btn-sm btn-outline-primary" onclick="sendQuick('General Health')">General Health</button>
+        </div>
+        <div class="input-group">
+            <input id="msg" type="text" class="form-control" placeholder="Type or record your question..." />
+            <button class="btn btn-success" onclick="send()">Send</button>
+            <button class="btn btn-danger" onclick="startRecording()">🎙️</button>
+        </div>
+    </div>
+</div>
+
+<script>
+async function send() {
+    const msg = document.getElementById("msg").value.trim();
+    if (!msg) return;
+
+    const language = document.getElementById("language").value;
+    const chatBody = document.getElementById("chatBody");
+
+    chatBody.innerHTML += `<div class='msg user-msg'><b>You:</b> ${msg}</div>`;
+    document.getElementById("msg").value = "";
+    chatBody.scrollTop = chatBody.scrollHeight;
+
+    const res = await fetch("/get", {
+        method: "POST",
+        body: new URLSearchParams({ msg, language })
+    });
+    const data = await res.json();
+    chatBody.innerHTML += `<div class='msg bot-msg'><b>Bot:</b> ${data.response}</div>`;
+    chatBody.scrollTop = chatBody.scrollHeight;
+
+    const speakRes = await fetch("/speak", {
+        method: "POST",
+        body: new URLSearchParams({ text: data.response, language })
+    });
+    const audio = await speakRes.json();
+    const audioPlayer = new Audio(audio.audio_url);
+    audioPlayer.play();
+}
+
+function sendQuick(topic) {
+    document.getElementById("msg").value = topic;
+    send();
+}
+
+async function startRecording() {
+    try {
+        const stream = await navigator.mediaDevices.getUserMedia({ audio: true });
+        const mediaRecorder = new MediaRecorder(stream);
+        const audioChunks = [];
+
+        mediaRecorder.ondataavailable = event => audioChunks.push(event.data);
+        mediaRecorder.onstop = async () => {
+            const audioBlob = new Blob(audioChunks, { type: 'audio/wav' });
+            const formData = new FormData();
+            formData.append('audio', audioBlob, 'input.wav');
+            const res = await fetch("/voice", { method: "POST", body: formData });
+            const data = await res.json();
+            document.getElementById("msg").value = data.text;
+            send();
+        };
+
+        mediaRecorder.start();
+        alert("🎙️ Recording... click OK to stop.");
+        // Stop recording on user confirmation
+        await new Promise(resolve => {
+            setTimeout(() => {
+                mediaRecorder.stop();
+                resolve();
+            }, 4000); // or remove setTimeout and let user stop manually
+        });
+    } catch (err) {
+        alert("Microphone not accessible or permission denied.");
+    }
+}
+</script>
+</body>
+</html>
